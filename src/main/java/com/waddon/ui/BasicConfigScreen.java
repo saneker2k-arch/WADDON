@@ -1,0 +1,453 @@
+package com.waddon.ui;
+
+import com.waddon.extraConfig.ConfigRow;
+import com.waddon.extraConfig.ConfigWidget;
+import com.waddon.extraConfig.SliderWidget;
+import com.waddon.mappings.ComponentHelper;
+import com.waddon.utils.GraphicContext;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.widget.ClickableWidget;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+public abstract class BasicConfigScreen extends Screen {
+
+    protected int scrollOffset = 0;
+    private boolean pendingRebuild = false;
+
+    protected ButtonWidget closeButton;
+    protected final List<ClickableWidget> fixedWidgets = new ArrayList<>();
+    protected final List<ScrollEntry> entries = new ArrayList<>();
+
+    /* ===================== 滚动条拖动状态 ===================== */
+
+    private boolean draggingScrollbar = false;
+    private int dragScrollOffset = 0;
+
+    protected BasicConfigScreen(Text title) {
+        super(title);
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        entries.clear();
+        fixedWidgets.clear();
+        buildFixedWidgets();
+        buildScrollableContent(new ContentLayout(this));
+    }
+
+    protected abstract void buildScrollableContent(ContentLayout layout);
+
+    protected void buildFixedWidgets() {
+        closeButton = addFixedWidget(ButtonWidget.builder(ComponentHelper.translatable("ui.fangsu.block.close_and_save"), btn -> close()).dimensions(this.width / 2 - 50, this.height - 40, 100, 20).build());
+    }
+
+    protected void requestRebuild() {
+        pendingRebuild = true;
+    }
+
+    protected int addAxisControls(
+            int centerX,
+            int spacing,
+            int baseY,
+            Text labelX,
+            Text labelY,
+            Text labelZ,
+            float valueX,
+            float valueY,
+            float valueZ,
+            float min,
+            float max,
+            float step,
+            Consumer<Float> setX,
+            Consumer<Float> setY,
+            Consumer<Float> setZ,
+            Runnable onValueChanged,
+            boolean useSliderInput
+    ) {
+        if (useSliderInput) {
+            addEntry(createSlider(centerX - spacing, baseY, valueX, v -> {
+                setX.accept(v);
+                onValueChanged.run();
+            }, min, max, step), baseY);
+            addEntry(createSlider(centerX, baseY, valueY, v -> {
+                setY.accept(v);
+                onValueChanged.run();
+            }, min, max, step), baseY);
+            addEntry(createSlider(centerX + spacing, baseY, valueZ, v -> {
+                setZ.accept(v);
+                onValueChanged.run();
+            }, min, max, step), baseY);
+            return baseY;
+        }
+
+        baseY += 12;
+        addEntry(createAxisInput(centerX - spacing, baseY, labelX, valueX, min, max, step, setX, onValueChanged), baseY);
+        addEntry(createAxisInput(centerX, baseY, labelY, valueY, min, max, step, setY, onValueChanged), baseY);
+        addEntry(createAxisInput(centerX + spacing, baseY, labelZ, valueZ, min, max, step, setZ, onValueChanged), baseY);
+        return baseY;
+    }
+
+    protected ClickableWidget createAxisInput(
+            int x,
+            int baseY,
+            Text label,
+            float initialValue,
+            float min,
+            float max,
+            float step,
+            Consumer<Float> setter,
+            Runnable onValueChanged
+    ) {
+        int width = 60;
+        int height = 20;
+        int labelY = baseY - 10;
+        addEntry(createTextLabel(x, labelY, label, TextLabel.Align.CENTER, 0xFFFFFF, false), labelY);
+        TextFieldWidget box = new TextFieldWidget(this.textRenderer, x - width / 2, baseY, width, height, ComponentHelper.empty());
+        box.setText(formatValue(initialValue));
+        box.setChangedListener(text -> {
+            Float value = parseFloat(text);
+            if (value == null) {
+                return;
+            }
+            float snapped = snap(value, min, max, step);
+            setter.accept(snapped);
+            onValueChanged.run();
+        });
+        this.addDrawableChild(box);
+        return box;
+    }
+
+    protected SliderWidget createSlider(int cx, int baseY, float initialValue, Consumer<Float> setter, float min, float max, float step) {
+        SliderWidget slider = new SliderWidget(cx - 30, baseY, 60, 20, ComponentHelper.empty(), initialValue, min, max, step, setter);
+        this.addDrawableChild(slider);
+        return slider;
+    }
+
+    protected TextLabel createTextLabel(int x, int y, Text text, TextLabel.Align align, int color, boolean bold) {
+        TextLabel label = new TextLabel(x, y, text, align, color, bold);
+        this.addDrawableChild(label);
+        return label;
+    }
+
+    protected void addEntry(ClickableWidget widget, int baseY) {
+        entries.add(new ScrollEntry(widget, baseY));
+    }
+
+    protected ButtonWidget addButton(int x, int y, int width, int height, Text label, ButtonWidget.PressAction onPress) {
+        ButtonWidget button = ButtonWidget.builder(label, onPress).dimensions(x, y, width, height).build();
+        addDrawableChild(button);
+        return button;
+    }
+
+    protected ButtonWidget addFixedWidget(ButtonWidget button) {
+        addDrawableChild(button);
+        fixedWidgets.add(button);
+        return button;
+    }
+
+        @Override
+        public void render(net.minecraft.client.util.math.MatrixStack poseStack, int mouseX, int mouseY, float partialTick) {
+        GraphicContext g = GraphicContext.of(poseStack);
+        if (pendingRebuild) {
+            pendingRebuild = false;
+            clearChildren();
+            init();
+        }
+        renderBackground(poseStack);
+
+        renderPanelBackground(g);
+
+        for (ScrollEntry e : entries) {
+            e.applyScroll(scrollOffset);
+        }
+
+        for (ClickableWidget fixedWidget : fixedWidgets) {
+            fixedWidget.render(g.asMinecraft(), mouseX, mouseY, partialTick);
+        }
+
+        g.enableScissor(getContentLeft(), getContentTop(), getContentRight(), getContentBottom());
+        for (ScrollEntry e : entries) {
+            e.widget.render(g.asMinecraft(), mouseX, mouseY, partialTick);
+        }
+        g.disableScissor();
+
+        renderScrollbar(g);
+    }
+
+    /**
+     * 内容总高度：从视口顶部（getContentTop）到内容底部（getActualContentBottom）。
+     * 采用视口顶部作为起始，确保最大滚动量能把最后一项完整滚入视口。
+     */
+    private int getContentHeight() {
+        return Math.max(0, getActualContentBottom() - getContentTop());
+    }
+
+    /** 最大滚动量（负偏移的绝对值），内容不足以滚动时为 0。 */
+    private int getMaxScroll() {
+        return Math.max(0, getContentHeight() - (getContentBottom() - getContentTop()));
+    }
+
+    private void renderScrollbar(GraphicContext g) {
+        int visibleTop = getContentTop();
+        int visibleBottom = getContentBottom();
+        int visibleHeight = visibleBottom - visibleTop;
+
+        int contentHeight = getContentHeight();
+        int maxScroll = getMaxScroll();
+
+        if (maxScroll <= 0) return;
+
+        int scrollbarX = getContentRight() + 2;
+        int scrollbarW = 4;
+        g.fill(scrollbarX, visibleTop, scrollbarX + scrollbarW, visibleBottom, 0x30FFFFFF);
+
+        float ratio = (float) -scrollOffset / maxScroll;
+        int thumbH = Math.max(10, (int) (visibleHeight * (float) visibleHeight / contentHeight));
+        int thumbY = visibleTop + (int) (ratio * (visibleHeight - thumbH));
+        g.fill(scrollbarX, thumbY, scrollbarX + scrollbarW, thumbY + thumbH, 0x99FFFFFF);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0) {
+            int visibleTop = getContentTop();
+            int visibleBottom = getContentBottom();
+            int visibleHeight = visibleBottom - visibleTop;
+            int maxScroll = getMaxScroll();
+            if (maxScroll > 0) {
+                int contentHeight = getContentHeight();
+                int sbX = getContentRight() + 2;
+                int sbW = 4;
+                if (mouseX >= sbX && mouseX <= sbX + sbW && mouseY >= visibleTop && mouseY <= visibleBottom) {
+                    float ratio = (float) -scrollOffset / maxScroll;
+                    int thumbH = Math.max(10, (int) (visibleHeight * (float) visibleHeight / contentHeight));
+                    int thumbY = visibleTop + (int) (ratio * (visibleHeight - thumbH));
+                    if (mouseY >= thumbY && mouseY <= thumbY + thumbH) {
+                        draggingScrollbar = true;
+                        dragScrollOffset = (int) (mouseY - thumbY);
+                        return true;
+                    } else {
+                        int page = visibleHeight / 2;
+                        if (mouseY < thumbY) {
+                            scrollOffset = Math.max(-maxScroll, scrollOffset + page);
+                        } else {
+                            scrollOffset = Math.min(0, scrollOffset - page);
+                        }
+                        return true;
+                    }
+                }
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        draggingScrollbar = false;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (draggingScrollbar && button == 0) {
+            int visibleTop = getContentTop();
+            int visibleHeight = getContentBottom() - visibleTop;
+            int contentHeight = getContentHeight();
+            int maxScroll = getMaxScroll();
+            if (maxScroll > 0) {
+                int thumbH = Math.max(10, (int) (visibleHeight * (float) visibleHeight / contentHeight));
+                float ratio = (float) (mouseY - visibleTop - dragScrollOffset) / (visibleHeight - thumbH);
+                ratio = Math.max(0, Math.min(1, ratio));
+                scrollOffset = (int) (-ratio * maxScroll);
+            }
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        int maxScroll = getMaxScroll();
+
+        if (maxScroll <= 0) {
+            scrollOffset = 0;
+            return false;
+        }
+
+        scrollOffset += (int) (delta * 12);
+
+        scrollOffset = MathHelper.clamp(scrollOffset, -maxScroll, 0);
+        return true;
+    }
+
+    /**
+     * 鐎涙劗琚崣顖炲櫢閸愭瑦顒濋弬瑙勭《缂佹ê鍩楅棃銏℃緲閼冲本娅?
+     */
+    protected void renderPanelBackground(GraphicContext g) {
+        int areaLeft = getPanelLeft();
+        int areaTop = getPanelTop();
+        int areaRight = getPanelRight();
+        int areaBottom = getPanelBottom();
+        g.fill(areaLeft, areaTop, areaRight, areaBottom, 0xCCFFFFFF);
+    }
+
+    protected int getPanelLeft() {
+        return 40;
+    }
+
+    protected int getPanelRight() {
+        return this.width - 40;
+    }
+
+    protected int getPanelTop() {
+        return 30;
+    }
+
+    protected int getPanelBottom() {
+        return this.height - 60;
+    }
+
+    protected int getContentPadding() {
+        return 12;
+    }
+
+    protected int getContentLeft() {
+        return getPanelLeft() + getContentPadding();
+    }
+
+    protected int getContentRight() {
+        return getPanelRight() - getContentPadding();
+    }
+
+    protected int getContentTop() {
+        return getPanelTop() + getContentPadding() + 12;
+    }
+
+    protected int getContentBottom() {
+        return getPanelBottom() - getContentPadding();
+    }
+
+    protected int getActualContentBottom() {
+        int bottom = 0;
+        for (ScrollEntry e : entries) {
+            bottom = Math.max(bottom, e.baseY + e.widget.getHeight());
+        }
+        return bottom;
+    }
+
+    protected Float parseFloat(String text) {
+        try {
+            return Float.parseFloat(text);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    protected float snap(float value, float min, float max, float step) {
+        float clamped = MathHelper.clamp(value, min, max);
+        if (step <= 0) {
+            return clamped;
+        }
+        return Math.round(clamped / step) * step;
+    }
+
+    protected String formatValue(float value) {
+        return String.format("%.4f", value);
+    }
+
+    protected static class ContentLayout {
+        private final BasicConfigScreen screen;
+        public final int centerX;
+        public final int areaLeft;
+        public final int areaRight;
+        public final int contentWidth;
+        public final int labelWidth;
+        public final int fieldWidth;
+        public int y;
+
+        private ContentLayout(BasicConfigScreen screen) {
+            this.screen = screen;
+            this.centerX = screen.width / 2;
+            this.y = screen.getContentTop();
+            this.areaLeft = (int) (screen.getPanelLeft() + screen.width * 0.1);
+            this.areaRight = (int) (screen.getPanelRight() - screen.width * 0.1);
+            this.contentWidth = areaRight - areaLeft;
+            this.labelWidth = (int) (contentWidth * 0.4f);
+            this.fieldWidth = contentWidth - labelWidth;
+        }
+
+        public BasicConfigScreen screen() {
+            return screen;
+        }
+    }
+
+    protected static class TextLabel extends ClickableWidget {
+        public enum Align {LEFT, CENTER, RIGHT}
+
+        private final Text text;
+        private final int color;
+        private final boolean bold;
+        private final Align align;
+
+        public TextLabel(int x, int y, Text text, Align align, int color, boolean bold) {
+            super(x, y, 0, 0, ComponentHelper.empty());
+            this.text = text;
+            this.align = align;
+            this.color = color;
+            this.bold = bold;
+        }
+
+        @Override
+        public void renderButton(net.minecraft.client.util.math.MatrixStack poseStack, int mouseX, int mouseY, float partialTick) {
+        renderLabel(GraphicContext.of(poseStack));
+        }
+
+        private void renderLabel(GraphicContext g) {
+            var font = MinecraftClient.getInstance().textRenderer;
+            int x = this.getX();
+            int y = this.getY();
+            int drawX = x;
+            int textWidth = font.getWidth(text.getString());
+            switch (align) {
+                case CENTER -> drawX = x - textWidth / 2;
+                case RIGHT -> drawX = x - textWidth;
+                case LEFT -> drawX = x;
+            }
+            if (bold) {
+                g.drawString(font, text.copy().styled(style -> style.withBold(true)), drawX, y, color, false);
+            } else {
+                g.drawString(font, text, drawX, y, color, false);
+            }
+        }
+
+        @Override
+        protected void appendClickableNarrations(@NotNull NarrationMessageBuilder narrationElementOutput) {
+        }
+    }
+
+    protected static class ScrollEntry {
+        final ClickableWidget widget;
+        final int baseY;
+
+        ScrollEntry(ClickableWidget widget, int baseY) {
+            this.widget = widget;
+            this.baseY = baseY;
+        }
+
+        void applyScroll(int offset) {
+            widget.setY(baseY + offset);
+        }
+    }
+}
+
