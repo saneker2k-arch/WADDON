@@ -1,0 +1,27 @@
+{
+	"schemaVersion": 1,
+	"id": "w_addon",
+	"version": "${version}",
+	"name": "W-ADDON",
+	"description": "Addon for Minecraft Transit Railway 4.0.5: folders in the vehicle, station, route and depot menus, and a custom tunnel creator.",
+	"license": "MIT",
+	"environment": "*",
+	"mixins": [
+		"w_addon.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.14.0",
+		"minecraft": "~1.19.4",
+		"java": ">=17",
+		"fabric-api": "*",
+		"mtr": ">=4.0.5"
+	},
+	"entrypoints": {
+		"main": [
+			"com.waddon.init.WAddonFabric"
+		],
+		"client": [
+			"com.waddon.init.WAddonFabricClient"
+		]
+	}
+}

@@ -1,0 +1,6 @@
+{
+	"parent": "item/handheld",
+	"textures": {
+		"layer0": "w_addon:item/custom_tunnel_brush"
+	}
+}

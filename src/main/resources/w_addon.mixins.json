@@ -1,0 +1,43 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "com.waddon.mixin",
+	"compatibilityLevel": "JAVA_17",
+	"client": [
+		"DashboardListMixin",
+		"DashboardScreenMixin",
+		"MinecraftClientMixin",
+		"VehicleSelectorScreenAccessor",
+		"DynamicVehicleModelSeatMixin",
+		"ModelPropertiesPartSeatMixin",
+		"VehicleRidingMovementSeatMixin",
+		"MinecraftClientSeatMixin",
+		"LivingEntityRendererSeatMixin",
+		"RenderRailsMixin",
+		"RenderVehiclesMixin",
+		"VehicleRidingMovementMixin",
+		"GameRendererTiltMixin",
+		"ItemBrushNodeMixin",
+		"BipedEntityModelSeatMixin",
+		"TrainHitMixin",
+		"ModelPropertiesPartBodyMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"mixins": [
+		"AngleMixin",
+		"EnumHelperMixin",
+		"ItemNodeModifierBaseMixin",
+		"ItemRailModifierAccessorMixin",
+		"BlockNodeMixin",
+		"PathDataMixin",
+		"SidingPathFinderMixin",
+		"SidingPathFinderAccessorMixin",
+		"RailSchemaMixin",
+		"RailMixin",
+		"RailMathAccessorMixin",
+		"InitAccessorMixin",
+		"MainAccessorMixin"
+	]
+}
